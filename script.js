@@ -66,14 +66,16 @@ function register() {
 }
 function login() {
   const user = $('lUser').value.trim().toLowerCase(), pass = $('lPass').value;
-  const u = db.users.find(x => x.username === user && x.password === pass);
-  if (!u) return toast('Wrong username or password.', true);
+  if (!user || !pass) return toast('Enter your username and password.', true);
+  const u = db.users.find(x => x.username === user);
+  if (!u) return toast('No account with that username. Register first.', true);
+  if (u.password !== pass) return toast('Wrong password.', true);
   db.session = u.id; save(); startApp();
 }
 function logout() {
   db.session = null; save(); me = null;
   $('app').classList.add('hide'); $('auth').classList.remove('hide');
-  $('lPass').value = ''; document.body.classList.remove('menu');
+  showAuth('login'); $('lUser').value = $('lPass').value = ''; document.body.classList.remove('menu');
 }
 function startApp() {
   me = db.users.find(u => u.id === db.session);
@@ -146,6 +148,7 @@ function renderTx() {
 
 /* ---------- charts ---------- */
 function draw(id, type, labels, datasets, extra) {
+  if (typeof Chart === 'undefined') return toast('Charts could not load. Check your internet connection and refresh.', true);
   if (charts[id]) charts[id].destroy();
   charts[id] = new Chart($(id), {type, data: {labels, datasets}, options: Object.assign({responsive: true}, extra || {})});
 }
@@ -422,7 +425,23 @@ function renderAll() {
   renderDashboard(); renderTx(); renderBudget(); renderGoals(); renderReports(); renderProfile();
 }
 
+/* ---------- demo account (created automatically if missing) ---------- */
+function ensureDemo() {
+  if (db.users.some(u => u.username === 'demo')) return;
+  db.users.push({id: 'AMF1000', name: 'Demo User', username: 'demo', password: 'demo123'});
+  const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return isoDate(x); };
+  const mk = (i, description, amount, type, category, ago) => ({id: 'TDEMO' + i, userId: 'AMF1000', description, amount, type, category, date: d(ago), notes: ''});
+  db.data['AMF1000'] = {budget: {total: 40000, cats: {Food: 12000}}, goals: [{id: 'GDEMO1', name: 'New Laptop', target: 150000, saved: 45000, done: false}],
+    tx: [mk(1, 'Monthly salary', 60000, 'Income', 'Salary', 10), mk(2, 'Freelance project', 15000, 'Income', 'Freelancing', 6),
+         mk(3, 'Groceries', 6500, 'Expense', 'Food', 8), mk(4, 'Bus card', 2000, 'Expense', 'Transport', 5),
+         mk(5, 'Semester books', 8000, 'Expense', 'Education', 4), mk(6, 'Electricity bill', 7500, 'Expense', 'Bills', 3), mk(7, 'Cinema', 1500, 'Expense', 'Entertainment', 1)]};
+  save();
+}
+
 /* ---------- start ---------- */
+ensureDemo();
+$('lPass').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+$('rPass2').addEventListener('keydown', e => { if (e.key === 'Enter') register(); });
 fillSelect('tCat', CATS);
 fillSelect('fCat', CATS, 'All categories');
 $('tDate').value = today();
