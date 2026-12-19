@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AMFIN – Personal Finance Management System</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+</head>
+<body>
+<div id="toast"></div>
+
+<!-- LOGIN / REGISTER -->
+<div id="auth">
+  <div class="auth-box">
+    <h1>AMFIN</h1>
+    <p class="muted">Personal Finance Management System</p>
+    <div class="tabs"><button id="tabLogin" class="on" onclick="showAuth('login')">Login</button><button id="tabReg" onclick="showAuth('reg')">Register</button></div>
+    <div id="loginForm">
+      <label>Username</label><input id="lUser">
+      <label>Password</label><input id="lPass" type="password">
+      <button class="btn" onclick="login()">Login</button>
+    </div>
+    <div id="regForm" class="hide">
+      <label>Full Name</label><input id="rName">
+      <label>Username</label><input id="rUser">
+      <label>Password (min 4 characters)</label><input id="rPass" type="password">
+      <label>Confirm Password</label><input id="rPass2" type="password">
+      <button class="btn" onclick="register()">Create account</button>
+    </div>
+    <p class="note">Demo only: accounts are kept in this browser's LocalStorage. This is not secure authentication for a real financial service.</p>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app" class="hide">
+  <button id="menuBtn" onclick="document.body.classList.toggle('menu')">☰ Menu</button>
+  <aside id="sidebar">
+    <div class="brand">AMFIN</div>
+    <div class="who"><b id="uName"></b><br><span id="uId"></span></div>
+    <nav>
+      <button data-page="dashboard">📊 Dashboard</button>
+      <button data-page="transactions">🧾 Transactions</button>
+      <button data-page="add">➕ Add Transaction</button>
+      <button data-page="budget">🎯 Budget Manager</button>
+      <button data-page="goals">🐷 Savings Goals</button>
+      <button data-page="reports">📈 Reports &amp; Analytics</button>
+      <button data-page="excel">📁 Excel Data Management</button>
+      <button data-page="profile">👤 My Profile</button>
+      <button data-page="about">ℹ️ About Project</button>
+      <button onclick="logout()">🚪 Logout</button>
+    </nav>
+  </aside>
+
+  <main>
+    <!-- Dashboard -->
+    <section id="dashboard" class="page">
+      <h2>Dashboard</h2>
+      <div class="cards" id="cards"></div>
+      <div id="dashAlert"></div>
+      <div class="grid2">
+        <div class="box"><h3>Expense breakdown</h3><canvas id="chExp"></canvas></div>
+        <div class="box"><h3>Income vs expenses</h3><canvas id="chInc"></canvas></div>
+      </div>
+      <div class="grid2">
+        <div class="box"><h3>Recent transactions</h3><div id="recent"></div></div>
+        <div class="box"><h3>This month</h3><div id="monthInfo"></div></div>
+      </div>
+    </section>
+
+    <!-- Transactions -->
+    <section id="transactions" class="page">
+      <h2>Transactions</h2>
+      <div class="box filters">
+        <input id="fSearch" placeholder="Search description" oninput="renderTx()">
+        <select id="fCat" onchange="renderTx()"></select>
+        <select id="fType" onchange="renderTx()"><option value="">All types</option><option>Income</option><option>Expense</option></select>
+        <input id="fDate" type="date" onchange="renderTx()" title="Date">
+        <input id="fMonth" type="month" onchange="renderTx()" title="Month">
+        <button class="btn light" onclick="clearFilters()">Clear filters</button>
+      </div>
+      <div class="box scroll"><table id="txTable"></table></div>
+    </section>
+
+    <!-- Add / edit -->
+    <section id="add" class="page">
+      <h2 id="addTitle">Add Transaction</h2>
+      <div class="box form">
+        <label>Description</label><input id="tDesc">
+        <label>Amount (Rs.)</label><input id="tAmt" type="number" min="0" step="0.01">
+        <label>Type</label><select id="tType"><option>Income</option><option selected>Expense</option></select>
+        <label>Category</label><select id="tCat"></select>
+        <label>Date</label><input id="tDate" type="date">
+        <label>Notes (optional)</label><textarea id="tNotes"></textarea>
+        <button class="btn" onclick="saveTx()">Save transaction</button>
+        <button class="btn light" onclick="resetTxForm()">Cancel</button>
+      </div>
+    </section>
+
+    <!-- Budget -->
+    <section id="budget" class="page">
+      <h2>Budget Manager</h2>
+      <div class="box form">
+        <h3>Set monthly budgets</h3>
+        <label>Total monthly budget (Rs.)</label><input id="bTotal" type="number" min="0">
+        <div id="bCats"></div>
+        <button class="btn" onclick="saveBudget()">Save budgets</button>
+      </div>
+      <div class="box"><h3>This month's progress</h3><div id="bProgress"></div></div>
+    </section>
+
+    <!-- Goals -->
+    <section id="goals" class="page">
+      <h2>Savings Goals</h2>
+      <div class="box form">
+        <label>Goal name (e.g. New Laptop)</label><input id="gName">
+        <label>Target amount (Rs.)</label><input id="gTarget" type="number" min="0">
+        <button class="btn" onclick="addGoal()">Create goal</button>
+      </div>
+      <div id="goalList"></div>
+    </section>
+
+    <!-- Reports -->
+    <section id="reports" class="page">
+      <h2>Reports &amp; Analytics</h2>
+      <div class="cards" id="repStats"></div>
+      <div class="grid2">
+        <div class="box"><h3>Weekly income &amp; expenses</h3><canvas id="chWeek"></canvas></div>
+        <div class="box"><h3>Monthly spending trend</h3><canvas id="chTrend"></canvas></div>
+      </div>
+      <div class="box"><h3>Category-wise expenses</h3><div id="catTable"></div></div>
+      <button class="btn" onclick="exportReport()">Export report to Excel</button>
+    </section>
+
+    <!-- Excel -->
+    <section id="excel" class="page">
+      <h2>Excel Data Management</h2>
+      <div class="box">
+        <h3>Export</h3>
+        <button class="btn" onclick="exportTx('xlsx')">All transactions (.xlsx)</button>
+        <button class="btn" onclick="exportTx('csv')">All transactions (.csv)</button>
+        <button class="btn" onclick="exportSummary()">Financial summary (.xlsx)</button>
+        <button class="btn" onclick="backupJSON()">JSON backup</button><br><br>
+        <label>Export one month</label>
+        <input id="xMonth" type="month"> <button class="btn light" onclick="exportTx('xlsx',true)">Export month</button>
+      </div>
+      <div class="box">
+        <h3>Import Excel / CSV</h3>
+        <p class="muted">Columns needed: Description, Amount, Transaction Type, Category, Date (YYYY-MM-DD), Notes (optional). Records are always added to your own account.</p>
+        <input id="impFile" type="file" accept=".xlsx,.xls,.csv" onchange="readImport(this)">
+        <div id="impPreview" class="scroll"></div>
+        <button id="impBtn" class="btn hide" onclick="confirmImport()">Confirm import</button>
+      </div>
+      <div class="box">
+        <h3>Restore JSON backup</h3>
+        <p class="muted">Restoring replaces your transactions, budgets and goals with the backup's data.</p>
+        <input type="file" accept=".json" onchange="restoreJSON(this)">
+      </div>
+    </section>
+
+    <!-- Profile -->
+    <section id="profile" class="page">
+      <h2>My Profile</h2>
+      <div class="box form">
+        <label>User ID</label><input id="pId" disabled>
+        <label>Username</label><input id="pUser" disabled>
+        <label>Full Name</label><input id="pName">
+        <label>New password (leave empty to keep current)</label><input id="pPass" type="password">
+        <button class="btn" onclick="saveProfile()">Update profile</button>
+      </div>
+      <div class="box"><h3>Switch account</h3><div id="switchList"></div></div>
+      <div class="box"><h3>Danger zone</h3><button class="btn red" onclick="deleteAccount()">Delete my account</button></div>
+    </section>
+
+    <!-- About -->
+    <section id="about" class="page">
+      <h2>About Project</h2>
+      <div class="box about">
+        <h3>AMFIN – Personal Finance Management System</h3>
+        <p><b>University of Narowal (UON)</b><br>Department of Computer Science<br>ICT Group Project</p>
+        <p><b>Group Members:</b></p>
+        <ul><li>Asad</li><li>Asma</li><li>Maryam</li><li>Amna</li></ul>
+        <p>AMFIN is a web-based personal finance management application designed to help users manage their income, expenses, budgets and savings. It provides transaction tracking, financial reports, Excel data management and visual financial analytics through a simple and user-friendly interface.</p>
+        <p class="muted">Built with HTML5, CSS3, Vanilla JavaScript, LocalStorage, Chart.js and SheetJS.</p>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="script.js"></script>
+</body>
+</html>
