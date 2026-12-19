@@ -67,3 +67,6 @@ th{background:var(--soft)}
   .grid2{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){#sidebar{transition:none}}
+
+.demo{background:var(--soft);padding:10px 12px;border-radius:8px;margin-bottom:12px;font-size:.9rem}
+code{background:#fff;padding:1px 6px;border-radius:4px}
