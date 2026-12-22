@@ -5,8 +5,17 @@
    NOTE: LocalStorage login is for local demonstration only, not real security.
    ===================================================== */
 
-const CATS = ['Food','Transport','Education','Shopping','Bills','Entertainment','Health','Salary','Freelancing','Other'];
-const EXP_CATS = ['Food','Transport','Education','Shopping','Bills','Entertainment','Health','Other'];
+const INC_CATS = ['Salary','Pocket Money','Scholarship','Freelancing / Part-time Income','Other Income'];
+const EXP_CATS = ['University Fees','Books & Stationery','Food','Transport','Hostel & Accommodation','Mobile & Internet','Shopping','Entertainment','Healthcare','Education','Bills','Other Expenses'];
+const CATS = [...EXP_CATS, ...INC_CATS];
+// Old category names are renamed so earlier records keep working
+const RENAMED = {Health: 'Healthcare', Freelancing: 'Freelancing / Part-time Income', Other: 'Other Expenses'};
+const newCat = (c, type) => c === 'Other' && type === 'Income' ? 'Other Income' : RENAMED[c] || c;
+function upgrade(d) {
+  d.tx.forEach(t => t.category = newCat(t.category, t.type));
+  const c = d.budget.cats = d.budget.cats || {};
+  for (const k in RENAMED) if (c[k]) { c[RENAMED[k]] = c[k]; delete c[k]; }
+}
 
 let db = JSON.parse(localStorage.getItem('amfin') || '{"users":[],"session":null,"data":{}}');
 let me = null;        // the logged-in user
@@ -40,6 +49,9 @@ function download(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; a.click();
 }
+
+Object.values(db.data).forEach(upgrade); save();
+function typeCats() { fillSelect('tCat', $('tType').value === 'Income' ? INC_CATS : EXP_CATS); }
 
 /* ---------- login / register ---------- */
 function showAuth(which) {
@@ -82,16 +94,21 @@ function startApp() {
   if (!me) return logout();
   $('auth').classList.add('hide'); $('app').classList.remove('hide');
   $('uName').textContent = me.name; $('uId').textContent = 'User ID: ' + me.id;
+  $('spinResult').innerHTML = ''; document.querySelector('#dashboard h2').textContent = 'Welcome back, ' + me.name;
+  $('topDate').textContent = new Date().toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
   resetTxForm(); go('dashboard');
 }
 
 /* ---------- navigation ---------- */
+function setTitle(id) {
+  $('pageTitle').textContent = id === 'dashboard' ? 'Dashboard' : document.querySelector('#' + id + ' h2').textContent;
+}
 function go(page) {
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === page));
   document.querySelectorAll('nav button[data-page]').forEach(b => b.classList.toggle('on', b.dataset.page === page));
   document.body.classList.remove('menu');
   if (page !== 'add') resetTxForm(true);
-  renderAll();
+  setTitle(page); renderAll();
 }
 document.querySelectorAll('nav button[data-page]').forEach(b => b.onclick = () => go(b.dataset.page));
 
@@ -114,14 +131,15 @@ function saveTx() {
 function resetTxForm(silent) {
   editId = null; $('addTitle').textContent = 'Add Transaction';
   ['tDesc', 'tAmt', 'tNotes'].forEach(i => $(i).value = '');
-  $('tDate').value = today(); $('tType').value = 'Expense';
+  $('tDate').value = today(); $('tType').value = 'Expense'; typeCats();
   if (!silent) go('transactions');
 }
 function editTx(id) {
   const t = mine().tx.find(x => x.id === id);
   document.querySelectorAll('.page').forEach(p => p.classList.toggle('show', p.id === 'add'));
-  editId = id; $('addTitle').textContent = 'Edit Transaction';
-  $('tDesc').value = t.description; $('tAmt').value = t.amount; $('tType').value = t.type;
+  editId = id; $('addTitle').textContent = 'Edit Transaction'; setTitle('add');
+  $('tDesc').value = t.description; $('tAmt').value = t.amount; $('tType').value = t.type; typeCats();
+  if (![...$('tCat').options].some(o => o.value === t.category)) $('tCat').add(new Option(t.category));
   $('tCat').value = t.category; $('tDate').value = t.date; $('tNotes').value = t.notes;
 }
 function deleteTx(id) {
@@ -140,7 +158,7 @@ function renderTx() {
   ).sort((a, b) => b.date.localeCompare(a.date));
   $('txTable').innerHTML = list.length
     ? '<tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th>Amount</th><th>Notes</th><th>Actions</th></tr>' +
-      list.map(t => `<tr><td>${t.date}</td><td>${esc(t.description)}</td><td>${t.category}</td><td>${t.type}</td>
+      list.map(t => `<tr><td>${t.date}</td><td>${esc(t.description)}</td><td>${t.category}</td><td>${badge(t.type)}</td>
         <td class="${t.type === 'Income' ? 'inc' : 'exp'}">${t.type === 'Income' ? '+' : '-'}${rs(t.amount)}</td><td>${esc(t.notes)}</td>
         <td><button class="btn small" onclick="editTx('${t.id}')">Edit</button><button class="btn small red" onclick="deleteTx('${t.id}')">Delete</button></td></tr>`).join('')
     : '<tr><td>No transactions found. Use "Add Transaction" to create your first one.</td></tr>';
@@ -150,12 +168,17 @@ function renderTx() {
 function draw(id, type, labels, datasets, extra) {
   if (typeof Chart === 'undefined') return toast('Charts could not load. Check your internet connection and refresh.', true);
   if (charts[id]) charts[id].destroy();
+  if (Chart.defaults) Chart.defaults.font.family = "'Plus Jakarta Sans', sans-serif";
   charts[id] = new Chart($(id), {type, data: {labels, datasets}, options: Object.assign({responsive: true}, extra || {})});
 }
-const COLORS = ['#1b7a43', '#2e9e5b', '#6cc08b', '#a7dbb9', '#d98e04', '#c0392b', '#3b7ea1', '#7d5ba6'];
+const COLORS = ['#193A65', '#3978D8', '#20A67A', '#E8A23A', '#7C6BC4', '#2BA3B8', '#D9667A', '#8A99B0'];
 function byCategory(list) {  // {category: total}
   const o = {}; list.forEach(t => o[t.category] = (o[t.category] || 0) + t.amount); return o;
 }
+
+const badge = type => `<span class="pill ${type === 'Income' ? 'inc' : 'exp'}">${type}</span>`;
+
+function quickAdd(type) { go('add'); $('tType').value = type; typeCats(); }
 
 /* ---------- dashboard ---------- */
 function renderDashboard() {
@@ -163,22 +186,44 @@ function renderDashboard() {
   const inc = sum(tx.filter(t => t.type === 'Income')), exp = sum(tx.filter(t => t.type === 'Expense'));
   const monthExp = sum(tx.filter(t => t.type === 'Expense' && t.date.startsWith(thisMonth())));
   const monthInc = sum(tx.filter(t => t.type === 'Income' && t.date.startsWith(thisMonth())));
-  const remain = b.total - monthExp, bal = inc - exp;
-  const card = (l, v, cls) => `<div class="card ${cls || ''}"><small>${l}</small><b>${rs(v)}</b></div>`;
-  $('cards').innerHTML = card('Total Balance', bal, bal < 0 ? 'neg' : 'green') + card('Total Income', inc, 'green') +
-    card('Total Expenses', exp) + card('Monthly Budget', b.total) + card('Remaining Budget', remain, b.total && remain < 0 ? 'neg' : '');
+  const remain = b.total ? b.total - monthExp : 0, bal = inc - exp;
+  const card = (l, v, cls, tip) => `<div class="card ${cls || ''}" title="${tip}"><small>${l}</small><b>${rs(v)}</b></div>`;
+  const gs = mine().goals, gt = gs.reduce((s, g) => s + g.target, 0), gv = gs.reduce((s, g) => s + g.saved, 0);
+  const pct = gt ? Math.round(gv / gt * 100) : 0;
+  $('cards').innerHTML = card('Total Balance', bal, bal < 0 ? 'neg' : 'green', 'All income minus all expenses') +
+    card('Total Income', inc, 'in', 'All money received') + card('Total Expenses', exp, 'out', 'All money spent') +
+    card('Monthly Budget', b.total, '', 'Your spending limit per month') +
+    card('Remaining Budget', remain, remain < 0 ? 'neg' : '', 'Budget minus this month’s expenses') +
+    `<div class="card" title="Money saved across all goals"><small>Savings Progress</small><b>${pct}%</b><div class="bar"><div style="width:${Math.min(pct, 100)}%"></div></div></div>`;
+  ['wallet', 'down', 'up', 'budget', 'left', 'goals'].forEach((k, i) => $('cards').querySelectorAll('small')[i].insertAdjacentHTML('beforebegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[k]}"/></svg>`));
+  const used = b.total ? Math.round(monthExp / b.total * 100) : 0;
+  $('dashBudget').innerHTML = b.total ? `${rs(monthExp)} of ${rs(b.total)} used (${used}%)<div class="bar ${used > 100 ? 'over' : used >= 80 ? 'warn' : ''}"><div style="width:${Math.min(used, 100)}%"></div></div>`
+    : '<p class="muted">No budget yet.</p><button class="btn small" onclick="go(\'budget\')">Set a budget</button>';
   const cats = byCategory(tx.filter(t => t.type === 'Expense'));
   const top = Object.entries(cats).sort((a, b) => b[1] - a[1])[0];
   const goals = mine().goals, tgt = sum(goals.map(g => ({amount: g.target}))), sv = sum(goals.map(g => ({amount: g.saved})));
   $('monthInfo').innerHTML = `<p>Income this month: <b class="inc">${rs(monthInc)}</b></p><p>Expenses this month: <b class="exp">${rs(monthExp)}</b></p>
     <p>Highest spending category: <b>${top ? top[0] + ' (' + rs(top[1]) + ')' : 'No expenses yet'}</b></p>
+    <p>Remaining budget: <b>${b.total ? rs(remain) : 'No budget set'}</b></p>
     <p>Savings progress: <b>${goals.length ? rs(sv) + ' of ' + rs(tgt) + ' (' + Math.round(sv / tgt * 100 || 0) + '%)' : 'No goals yet'}</b></p>`;
-  $('dashAlert').innerHTML = budgetAlert(b.total, monthExp, 'Monthly budget');
+  const tip = !tx.length ? 'Add your first income or expense to see your summary.'
+    : monthExp > monthInc ? 'You have spent more than you received this month. Delay purchases that can wait.'
+    : !gs.length ? 'Create a savings goal and put aside a small amount each week.'
+    : top ? `Your biggest expense overall is ${top[0]}. A category limit can help control it.` : 'You are on track. Keep recording daily.';
+  $('dashAlert').innerHTML = budgetAlert(b.total, monthExp, 'Monthly budget') + EXP_CATS.map(c => budgetAlert(b.cats[c], sum(tx.filter(t => t.type === 'Expense' && t.category === c && t.date.startsWith(thisMonth()))), c + ' budget')).join('') + `<div class="alert tip">${tip}</div>`;
   const recent = [...tx].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-  $('recent').innerHTML = recent.length ? '<table>' + recent.map(t => `<tr><td>${t.date}</td><td>${esc(t.description)}</td>
-    <td class="${t.type === 'Income' ? 'inc' : 'exp'}">${rs(t.amount)}</td></tr>`).join('') + '</table>' : '<p class="muted">No transactions yet.</p>';
-  draw('chExp', 'doughnut', Object.keys(cats), [{data: Object.values(cats), backgroundColor: COLORS}]);
-  draw('chInc', 'bar', ['Income', 'Expenses'], [{label: 'Rs.', data: [inc, exp], backgroundColor: ['#1b7a43', '#c0392b']}], {plugins: {legend: {display: false}}});
+  $('recent').innerHTML = recent.length ? '<table><tr><th>Description</th><th>Category</th><th>Date</th><th>Amount</th><th>Type</th></tr>' + recent.map(t => `<tr><td>${esc(t.description)}</td><td>${esc(t.category)}</td><td>${t.date}</td><td>${rs(t.amount)}</td><td>${badge(t.type)}</td></tr>`).join('') + '</table>' : '<p class="muted">No transactions yet. Use Add Transaction to record your first one.</p>';
+  const now = new Date(), days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1;
+  $('safe').innerHTML = b.total ? `<small>Safe to spend per day</small><b>${rs(Math.max(Math.floor(remain / days), 0))}</b><small>${days} day(s) left this month</small>`
+    : '<small>Safe to spend per day</small><b>Set a budget</b><small>to see your daily limit</small>';
+  const ms = lastMonths(6), total = type => ms.map(m => sum(tx.filter(t => t.type === type && t.date.startsWith(m))));
+  const names = ms.map(m => new Date(m + '-01T00:00').toLocaleString('en', {month: 'short'}));
+  draw('chInc', 'bar', names, [{label: 'Income', data: total('Income'), backgroundColor: '#20A67A', borderRadius: 6, maxBarThickness: 22},
+    {label: 'Expenses', data: total('Expense'), backgroundColor: '#3978D8', borderRadius: 6, maxBarThickness: 22}],
+    {maintainAspectRatio: false, scales: {x: {grid: {display: false}}, y: {beginAtZero: true, border: {display: false}}}, plugins: {legend: {position: 'bottom', labels: {usePointStyle: true}}}});
+  const has = Object.keys(cats).length;
+  draw('chExp', 'doughnut', has ? Object.keys(cats) : ['No expenses yet'], [{data: has ? Object.values(cats) : [1], backgroundColor: has ? COLORS : ['#E6ECF5'], borderWidth: 2}],
+    {maintainAspectRatio: false, cutout: '72%', plugins: {legend: {position: 'bottom', labels: {usePointStyle: true, boxWidth: 8}}}});
 }
 function budgetAlert(limit, spent, label) {
   if (!limit) return '';
@@ -192,10 +237,10 @@ function budgetAlert(limit, spent, label) {
 function renderBudget() {
   const b = mine().budget;
   $('bTotal').value = b.total || '';
-  $('bCats').innerHTML = EXP_CATS.map(c => `<label>${c} budget (Rs.)</label><input type="number" min="0" id="bc_${c}" value="${b.cats[c] || ''}">`).join('');
+  $('bCats').innerHTML = EXP_CATS.map(c => `<div><label>${c}</label><input type="number" min="0" id="bc_${c}" placeholder="No limit" value="${b.cats[c] || ''}"></div>`).join('');
   const exp = mine().tx.filter(t => t.type === 'Expense' && t.date.startsWith(thisMonth()));
   const bar = (label, limit, spent) => {
-    const p = spent / limit * 100, cls = p > 100 ? 'over' : p >= 80 ? 'warn' : '';
+    const p = spent / limit * 100, cls = p > 100 ? 'over' : p >= 80 ? 'warn' : p >= 50 ? 'mid' : '';
     return `<div class="item"><b>${label}</b>: ${rs(spent)} of ${rs(limit)} (${Math.round(p)}%) – remaining ${rs(Math.max(limit - spent, 0))}
       <div class="bar ${cls}"><div style="width:${Math.min(p, 100)}%"></div></div>${budgetAlert(limit, spent, label)}</div>`;
   };
@@ -219,7 +264,7 @@ function renderGoals() {
   $('goalList').innerHTML = mine().goals.map(g => {
     const p = Math.min(g.saved / g.target * 100, 100);
     return `<div class="box"><h3>${esc(g.name)} ${g.done ? '<span class="ok">✔ Completed</span>' : ''}</h3>
-      Saved ${rs(g.saved)} of ${rs(g.target)} – remaining ${rs(Math.max(g.target - g.saved, 0))}
+      Saved ${rs(g.saved)} of ${rs(g.target)} – remaining ${rs(Math.max(g.target - g.saved, 0))} <b class="pct">${Math.round(p)}%</b>
       <div class="bar"><div style="width:${p}%"></div></div>
       <button class="btn small" onclick="addMoney('${g.id}')">Add money</button>
       <button class="btn small light" onclick="editGoal('${g.id}')">Edit</button>
@@ -235,10 +280,11 @@ function addGoal() {
   $('gName').value = $('gTarget').value = ''; save(); renderAll(); toast('Goal created.');
 }
 function addMoney(id) {
-  const v = parseFloat(prompt('How much do you want to add (Rs.)?'));
-  if (!(v > 0)) return toast('Enter a valid amount.', true);
-  const g = goal(id); g.saved += v; if (g.saved >= g.target) g.done = true;
-  save(); renderAll(); toast('Contribution added.');
+  const v = parseFloat(prompt('How much do you want to add (Rs.)? Use a minus sign to take money out.'));
+  const g = goal(id);
+  if (!v || g.saved + v < 0) return toast('Enter a valid amount.', true);
+  g.saved += v; g.done = g.saved >= g.target;
+  save(); renderAll(); toast('Savings updated.');
 }
 function editGoal(id) {
   const g = goal(id), name = prompt('Goal name:', g.name), t = parseFloat(prompt('Target amount:', g.target));
@@ -261,18 +307,17 @@ function renderReports() {
   const wk = weekStart(today()), wi = sum(inn.filter(t => weekStart(t.date) === wk)), we = sum(ex.filter(t => weekStart(t.date) === wk));
   const cats = byCategory(ex), top = Object.entries(cats).sort((a, b) => b[1] - a[1])[0];
   const c = (l, v) => `<div class="card"><small>${l}</small><b>${v}</b></div>`;
-  $('repStats').innerHTML = c('Weekly income', rs(wi)) + c('Weekly expenses', rs(we)) + c('Monthly income', rs(mi)) +
-    c('Monthly expenses', rs(me_)) + c('Highest spending', top ? top[0] : 'None');
+  $('repStats').innerHTML = c('Total income', rs(sum(inn))) + c('Total expenses', rs(sum(ex))) + c('Net savings', rs(sum(inn) - sum(ex))) + c('Highest spending', top ? top[0] : 'None');
   // last 6 weeks
   const weeks = [], d = new Date(); d.setDate(d.getDate() - 35);
   for (let i = 0; i < 6; i++) { weeks.push(weekStart(isoDate(d))); d.setDate(d.getDate() + 7); }
   draw('chWeek', 'bar', weeks.map(w => 'Wk ' + w.slice(5)), [
-    {label: 'Income', backgroundColor: '#1b7a43', data: weeks.map(w => sum(inn.filter(t => weekStart(t.date) === w)))},
-    {label: 'Expenses', backgroundColor: '#c0392b', data: weeks.map(w => sum(ex.filter(t => weekStart(t.date) === w)))}]);
+    {label: 'Income', backgroundColor: '#20A67A', data: weeks.map(w => sum(inn.filter(t => weekStart(t.date) === w)))},
+    {label: 'Expenses', backgroundColor: '#D9534F', data: weeks.map(w => sum(ex.filter(t => weekStart(t.date) === w)))}]);
   const months = lastMonths(6);
   draw('chTrend', 'line', months, [
-    {label: 'Income', borderColor: '#1b7a43', data: months.map(m => sum(inn.filter(t => t.date.startsWith(m))))},
-    {label: 'Expenses', borderColor: '#c0392b', data: months.map(m => sum(ex.filter(t => t.date.startsWith(m))))}]);
+    {label: 'Income', borderColor: '#20A67A', data: months.map(m => sum(inn.filter(t => t.date.startsWith(m))))},
+    {label: 'Expenses', borderColor: '#D9534F', data: months.map(m => sum(ex.filter(t => t.date.startsWith(m))))}]);
   const total = sum(ex);
   $('catTable').innerHTML = total ? '<table><tr><th>Category</th><th>Spent</th><th>Share</th></tr>' +
     Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${k}</td><td>${rs(v)}</td><td>${Math.round(v / total * 100)}%</td></tr>`).join('') + '</table>'
@@ -335,7 +380,7 @@ function restoreJSON(input) {
       if (o.app !== 'AMFIN' || !Array.isArray(d.tx) || !Array.isArray(d.goals) || !d.budget) throw 0;
       if (!confirm('Replace your current data with this backup?')) return;
       d.tx.forEach(t => t.userId = me.id);  // records always belong to the logged-in user
-      db.data[me.id] = d; save(); renderAll(); toast('Backup restored.');
+      upgrade(d); db.data[me.id] = d; save(); renderAll(); toast('Backup restored.');
     } catch (e) { toast('That file is not a valid AMFIN backup.', true); }
     input.value = '';
   };
@@ -361,10 +406,10 @@ function validateRow(raw) {
   const row = {};  // make column names lowercase without spaces
   for (const k in raw) row[k.toLowerCase().replace(/[\s_]/g, '')] = raw[k];
   const type = String(row.transactiontype || row.type || '').trim().toLowerCase();
-  const catIn = String(row.category || '').trim().toLowerCase();
+  const catIn = newCat(Object.keys(RENAMED).find(k => k.toLowerCase() === String(row.category).trim().toLowerCase()) || String(row.category || '').trim(), type === 'income' ? 'Income' : 'Expense').toLowerCase();
   const rec = {description: String(row.description || '').trim(), amount: parseFloat(row.amount),
     type: type === 'income' ? 'Income' : type === 'expense' ? 'Expense' : '',
-    category: CATS.find(c => c.toLowerCase() === catIn) || '', date: isoDate(row.date), notes: String(row.notes || '')};
+    category: CATS.find(c => c.toLowerCase() === catIn) || '', date: isoDate(row.date instanceof Date ? new Date(row.date.getTime() + 3600000) : row.date), notes: String(row.notes || '')};
   let err = '';
   if (!rec.description) err = 'Missing description';
   else if (!(rec.amount > 0)) err = 'Invalid amount';
@@ -419,9 +464,54 @@ function deleteAccount() {
   save(); logout(); toast('Account deleted.');
 }
 
+/* ---------- savings wheel ---------- */
+// [label on wheel, challenge, explanation, colour]
+const WHEEL = [
+  ['Save Rs. 50', 'Save Rs. 50 Today', 'Put Rs. 50 aside and record it in a savings goal.', '#101D38'],
+  ['Save Rs. 100', 'Save Rs. 100 This Week', 'About Rs. 15 a day gets you there.', '#2864B8'],
+  ['No extras', 'Avoid Unnecessary Spending', 'Buy only what you truly need today.', '#101D38'],
+  ['Track all', 'Track All Expenses Today', 'Record every expense, however small.', '#2864B8'],
+  ['Eat in', 'Avoid Outside Food', 'Eat at home or the hostel mess and keep the difference.', '#101D38'],
+  ['Check budget', 'Review Your Monthly Budget', 'Open Budget Manager and see which limit is close.', '#2864B8'],
+  ['Cheap travel', 'Reduce Transport Expenses', 'Walk short distances, share a ride or take the bus.', '#101D38'],
+  ['Add savings', 'Add Money to Savings', 'Open Savings Goals and add any amount you can.', '#2864B8']];
+let turn = 0;
+function drawWheel() {
+  const x = $('wheelCv').getContext && $('wheelCv').getContext('2d'); if (!x) return;
+  WHEEL.forEach((w, i) => {
+    const a = -Math.PI / 2 + i * Math.PI / 4;
+    x.beginPath(); x.moveTo(300, 300); x.arc(300, 300, 296, a, a + Math.PI / 4); x.fillStyle = w[3]; x.fill();
+    x.strokeStyle = '#D4AF5A'; x.lineWidth = 4; x.stroke();
+    x.save(); x.translate(300, 300); x.rotate(a + Math.PI / 8); x.fillStyle = '#fff';
+    x.font = 'bold 26px "Plus Jakarta Sans", sans-serif'; x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(w[0], 275, 0); x.restore();
+  });
+  x.beginPath(); x.arc(300, 300, 46, 0, 7); x.fillStyle = '#fff'; x.fill();
+}
+function spin() {
+  const i = Math.floor(Math.random() * WHEEL.length), user = me.id;
+  turn += 1800 + (360 - (i * 45 + 22.5) - turn % 360 + 720) % 360;  // stop segment i under the pointer
+  $('spinBtn').disabled = true; $('spinResult').innerHTML = '<p class="muted">Spinning…</p>';
+  $('wheelCv').style.transform = `rotate(${turn}deg)`;
+  setTimeout(() => {
+    $('spinBtn').disabled = false; $('spinBtn').textContent = 'Spin again'; $('spinBtn').classList.add('again');
+    $('spinResult').innerHTML = me && me.id === user ? `<h3>${WHEEL[i][1]}</h3><p>${WHEEL[i][2]}</p>` : '';
+  }, 4200);
+}
+
+/* ---------- menu icons (inline SVG) ---------- */
+const ICONS = {wallet: 'M3 7h18v13H3zM3 7l13-4v4M16 13.5h2', down: 'M12 4v15M6 13l6 6 6-6', up: 'M12 20V5M6 11l6-6 6 6', left: 'M5 12l5 5 9-11',
+  dashboard: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', transactions: 'M7 7h13l-3-3M17 17H4l3 3',
+  add: 'M12 5v14M5 12h14', budget: 'M12 3a9 9 0 1 0 9 9h-9z', goals: 'M5 21V4h13l-3 4 3 4H5', wheel: 'M12 3a9 9 0 1 0 .1 0M12 3v18M3 12h18',
+  reports: 'M5 20V11M12 20V4M19 20v-6', excel: 'M6 3h9l4 4v14H6zM9 12h7M9 16h7', profile: 'M12 4a4 4 0 1 0 .1 0M4 21c1-9 15-9 16 0',
+  about: 'M12 3a9 9 0 1 0 .1 0M12 11v6M12 7v1', logout: 'M10 4H4v16h6M9 12h11l-4-4M20 12l-4 4'};
+function decorate() {
+  document.querySelectorAll('nav button').forEach(b => b.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[b.dataset.page || b.dataset.icon]}"/></svg>`));
+}
+
 /* ---------- draw everything ---------- */
 function renderAll() {
   if (!me) return;
+  $('topName').textContent = me.name; $('avatar').textContent = me.name.charAt(0).toUpperCase();
   renderDashboard(); renderTx(); renderBudget(); renderGoals(); renderReports(); renderProfile();
 }
 
@@ -432,9 +522,9 @@ function ensureDemo() {
   const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return isoDate(x); };
   const mk = (i, description, amount, type, category, ago) => ({id: 'TDEMO' + i, userId: 'AMF1000', description, amount, type, category, date: d(ago), notes: ''});
   db.data['AMF1000'] = {budget: {total: 40000, cats: {Food: 12000}}, goals: [{id: 'GDEMO1', name: 'New Laptop', target: 150000, saved: 45000, done: false}],
-    tx: [mk(1, 'Monthly salary', 60000, 'Income', 'Salary', 10), mk(2, 'Freelance project', 15000, 'Income', 'Freelancing', 6),
+    tx: [mk(1, 'Monthly salary', 60000, 'Income', 'Salary', 10), mk(2, 'Freelance project', 15000, 'Income', 'Freelancing / Part-time Income', 6),
          mk(3, 'Groceries', 6500, 'Expense', 'Food', 8), mk(4, 'Bus card', 2000, 'Expense', 'Transport', 5),
-         mk(5, 'Semester books', 8000, 'Expense', 'Education', 4), mk(6, 'Electricity bill', 7500, 'Expense', 'Bills', 3), mk(7, 'Cinema', 1500, 'Expense', 'Entertainment', 1)]};
+         mk(5, 'Semester books', 8000, 'Expense', 'Books & Stationery', 4), mk(6, 'Electricity bill', 7500, 'Expense', 'Bills', 3), mk(7, 'Cinema', 1500, 'Expense', 'Entertainment', 1)]};
   save();
 }
 
@@ -442,7 +532,7 @@ function ensureDemo() {
 ensureDemo();
 $('lPass').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
 $('rPass2').addEventListener('keydown', e => { if (e.key === 'Enter') register(); });
-fillSelect('tCat', CATS);
+typeCats(); decorate(); drawWheel();
 fillSelect('fCat', CATS, 'All categories');
 $('tDate').value = today();
 if (db.session) startApp();
