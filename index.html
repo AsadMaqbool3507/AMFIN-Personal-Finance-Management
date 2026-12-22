@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AMFIN – Personal Finance Management System</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -36,43 +37,55 @@
 
 <!-- MAIN APP -->
 <div id="app" class="hide">
-  <button id="menuBtn" onclick="document.body.classList.toggle('menu')">☰ Menu</button>
+  <button id="menuBtn" onclick="document.body.classList.toggle('menu')">Menu</button>
   <aside id="sidebar">
     <div class="brand">AMFIN</div>
-    <div class="who"><b id="uName"></b><br><span id="uId"></span></div>
     <nav>
-      <button data-page="dashboard">📊 Dashboard</button>
-      <button data-page="transactions">🧾 Transactions</button>
-      <button data-page="add">➕ Add Transaction</button>
-      <button data-page="budget">🎯 Budget Manager</button>
-      <button data-page="goals">🐷 Savings Goals</button>
-      <button data-page="reports">📈 Reports &amp; Analytics</button>
-      <button data-page="excel">📁 Excel Data Management</button>
-      <button data-page="profile">👤 My Profile</button>
-      <button data-page="about">ℹ️ About Project</button>
-      <button onclick="logout()">🚪 Logout</button>
+      <button data-page="dashboard">Dashboard</button>
+      <button data-page="transactions">Transactions</button>
+      <button class="hide" data-page="add">Add Transaction</button>
+      <button data-page="budget">Budget Manager</button>
+      <button data-page="goals">Savings Goals</button>
+      <button data-page="wheel">Savings Wheel</button>
+      <button data-page="reports">Reports &amp; Analytics</button>
+      <button data-page="excel">Excel Data Management</button>
+      <button data-page="profile">My Profile</button>
+      <button data-page="about">About Project</button>
+      <button data-icon="logout" onclick="logout();toast('You have logged out.')">Logout</button>
     </nav>
+    <div class="who"><b id="uName"></b><br><span id="uId"></span></div>
   </aside>
 
   <main>
+    <header id="top"><div><b id="pageTitle">Dashboard</b><small id="topDate"></small></div>
+      <button class="info hide" title="About AMFIN" aria-label="About AMFIN" onclick="go('about')">i</button>
+      <button class="chip" onclick="go('profile')"><span id="avatar"></span><span id="topName"></span></button></header>
     <!-- Dashboard -->
     <section id="dashboard" class="page">
       <h2>Dashboard</h2>
+      <p class="intro">Here’s your financial overview.</p>
+      <div class="quick"><div id="safe"></div>
+        <button class="btn" onclick="quickAdd('Income')">+ Add income</button>
+        <button class="btn" onclick="quickAdd('Expense')">+ Add expense</button>
+        <button class="btn light" onclick="go('budget')">Set budget</button></div>
       <div class="cards" id="cards"></div>
       <div id="dashAlert"></div>
-      <div class="grid2">
-        <div class="box"><h3>Expense breakdown</h3><canvas id="chExp"></canvas></div>
-        <div class="box"><h3>Income vs expenses</h3><canvas id="chInc"></canvas></div>
+      <div class="box hide"><h3>Budget status this month</h3><div id="dashBudget"></div></div>
+      <div class="grid2 wide">
+        <div class="box"><h3>Income vs expenses, last 6 months</h3><div class="chart"><canvas id="chInc"></canvas></div></div>
+        <div class="box"><h3>Expense breakdown</h3><div class="chart"><canvas id="chExp"></canvas></div></div>
       </div>
-      <div class="grid2">
+      <div class="grid2 wide">
         <div class="box"><h3>Recent transactions</h3><div id="recent"></div></div>
-        <div class="box"><h3>This month</h3><div id="monthInfo"></div></div>
+        <div class="box hide"><h3>Monthly financial summary</h3><div id="monthInfo"></div></div>
       </div>
     </section>
 
     <!-- Transactions -->
     <section id="transactions" class="page">
       <h2>Transactions</h2>
+      <p class="intro">Every income and expense you record. Search or filter the list, then use Edit or Delete on any row. Green is money in, red is money out.</p>
+      <button class="btn" style="margin:0 0 12px" onclick="go('add')">Add transaction</button>
       <div class="box filters">
         <input id="fSearch" placeholder="Search description" oninput="renderTx()">
         <select id="fCat" onchange="renderTx()"></select>
@@ -87,10 +100,11 @@
     <!-- Add / edit -->
     <section id="add" class="page">
       <h2 id="addTitle">Add Transaction</h2>
+      <p class="intro">Choose Income (money received) or Expense (money spent), enter the amount, category and date, then press Save.</p>
       <div class="box form">
         <label>Description</label><input id="tDesc">
         <label>Amount (Rs.)</label><input id="tAmt" type="number" min="0" step="0.01">
-        <label>Type</label><select id="tType"><option>Income</option><option selected>Expense</option></select>
+        <label>Type</label><select id="tType" onchange="typeCats()"><option>Income</option><option selected>Expense</option></select>
         <label>Category</label><select id="tCat"></select>
         <label>Date</label><input id="tDate" type="date">
         <label>Notes (optional)</label><textarea id="tNotes"></textarea>
@@ -102,8 +116,9 @@
     <!-- Budget -->
     <section id="budget" class="page">
       <h2>Budget Manager</h2>
+      <p class="intro">A budget is your spending limit for a month. Set a total, add category limits if you like (blank means no limit), then Save. Bars turn amber at 80% and red above 100%.</p>
       <div class="box form">
-        <h3>Set monthly budgets</h3>
+        <h3>Set monthly budgets</h3><p class="muted">Set spending limits to control your monthly expenses.</p>
         <label>Total monthly budget (Rs.)</label><input id="bTotal" type="number" min="0">
         <div id="bCats"></div>
         <button class="btn" onclick="saveBudget()">Save budgets</button>
@@ -114,6 +129,7 @@
     <!-- Goals -->
     <section id="goals" class="page">
       <h2>Savings Goals</h2>
+      <p class="intro">Save towards something specific. Create a goal, then press Add money each time you set cash aside. Goal money is tracked separately from your balance.</p>
       <div class="box form">
         <label>Goal name (e.g. New Laptop)</label><input id="gName">
         <label>Target amount (Rs.)</label><input id="gTarget" type="number" min="0">
@@ -122,9 +138,20 @@
       <div id="goalList"></div>
     </section>
 
+    <!-- Savings wheel -->
+    <section id="wheel" class="page">
+      <h2>Student Savings Challenge Wheel</h2>
+      <p class="intro">Not sure how to start saving? Spin for a random money challenge and try it. Spinning does not change your records.</p>
+      <div class="box wheelbox">
+        <div class="wheel"><span class="pointer"></span><canvas id="wheelCv" width="600" height="600" role="img" aria-label="Wheel with eight savings challenges"></canvas><button class="hub" onclick="if(!$('spinBtn').disabled)spin()">SPIN</button></div>
+        <div><button id="spinBtn" class="btn" onclick="spin()">Spin the wheel</button><div id="spinResult" aria-live="polite"></div></div>
+      </div>
+    </section>
+
     <!-- Reports -->
     <section id="reports" class="page">
       <h2>Reports &amp; Analytics</h2>
+      <p class="intro">Weekly and monthly summaries, trends and spending by category. Export them to Excel for your records.</p>
       <div class="cards" id="repStats"></div>
       <div class="grid2">
         <div class="box"><h3>Weekly income &amp; expenses</h3><canvas id="chWeek"></canvas></div>
@@ -137,6 +164,7 @@
     <!-- Excel -->
     <section id="excel" class="page">
       <h2>Excel Data Management</h2>
+      <p class="intro">Export downloads a copy of your records. Import adds records from a spreadsheet after you check a preview. A JSON backup saves everything.</p>
       <div class="box">
         <h3>Export</h3>
         <button class="btn" onclick="exportTx('xlsx')">All transactions (.xlsx)</button>
@@ -163,6 +191,7 @@
     <!-- Profile -->
     <section id="profile" class="page">
       <h2>My Profile</h2>
+      <p class="intro">Update your name or password, switch between accounts on this browser, or delete your account.</p>
       <div class="box form">
         <label>User ID</label><input id="pId" disabled>
         <label>Username</label><input id="pUser" disabled>
@@ -177,12 +206,17 @@
     <!-- About -->
     <section id="about" class="page">
       <h2>About Project</h2>
+      <p class="intro">What AMFIN is, who built it and how.</p>
       <div class="box about">
         <h3>AMFIN – Personal Finance Management System</h3>
         <p><b>University of Narowal (UON)</b><br>Department of Computer Science<br>ICT Group Project</p>
         <p><b>Group Members:</b></p>
         <ul><li>Asad</li><li>Asma</li><li>Maryam</li><li>Amna</li></ul>
         <p>AMFIN is a web-based personal finance management application designed to help users manage their income, expenses, budgets and savings. It provides transaction tracking, financial reports, Excel data management and visual financial analytics through a simple and user-friendly interface.</p>
+        <h3>Project objectives</h3>
+        <ul><li>Help students record income and expenses easily.</li><li>Encourage spending within a monthly budget.</li><li>Build saving habits through goals and challenges.</li><li>Present clear reports and keep each account’s data separate.</li></ul>
+        <h3>Technologies used</h3>
+        <ul><li>HTML5 for structure, CSS3 for layout, JavaScript for logic</li><li>LocalStorage for saving data in the browser</li><li>Chart.js for charts, SheetJS for Excel and CSV</li></ul>
         <p class="muted">Built with HTML5, CSS3, Vanilla JavaScript, LocalStorage, Chart.js and SheetJS.</p>
       </div>
     </section>
