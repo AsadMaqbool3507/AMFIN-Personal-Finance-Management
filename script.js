@@ -120,11 +120,14 @@ function saveTx() {
   if (!date) return toast('Please choose a date.', true);
   const rec = {description: desc, amount: amt, type: $('tType').value, category: $('tCat').value, date, notes: $('tNotes').value.trim()};
   if (editId) {
-    Object.assign(mine().tx.find(t => t.id === editId), rec);
-    toast('Transaction updated.');
+    const t = mine().tx.find(x => x.id === editId), had = t.auto && t.auto.length;
+    undoAuto(t); Object.assign(t, rec);
+    toast((had && applyAuto(t)) || 'Transaction updated.');
+    if (!had) t.auto = [];
   } else {
-    mine().tx.push({id: 'T' + Date.now() + Math.floor(Math.random() * 100), userId: me.id, ...rec});
-    toast('Transaction added.');
+    const t = {id: 'T' + Date.now() + Math.floor(Math.random() * 100), userId: me.id, ...rec};
+    mine().tx.push(t);
+    toast(applyAuto(t) || 'Transaction added.');
   }
   save(); go('transactions');
 }
@@ -144,6 +147,7 @@ function editTx(id) {
 }
 function deleteTx(id) {
   if (!confirm('Delete this transaction?')) return;
+  undoAuto(mine().tx.find(t => t.id === id));
   mine().tx = mine().tx.filter(t => t.id !== id);
   save(); renderAll(); toast('Transaction deleted.');
 }
@@ -259,6 +263,34 @@ function saveBudget() {
   mine().budget = {total, cats}; save(); renderAll(); toast('Budgets saved.');
 }
 
+/* ---------- auto save: a chosen % of each income is recorded in a goal ---------- */
+function applyAuto(t) {
+  t.auto = [];
+  if (t.type !== 'Income') return '';
+  const done = [];
+  mine().goals.forEach(g => {
+    if (!g.auto || g.done) return;
+    const amount = Math.min(Math.round(t.amount * g.auto) / 100, g.target - g.saved);
+    if (!(amount > 0)) return;
+    g.saved += amount; g.done = g.saved >= g.target;
+    t.auto.push({goal: g.id, amount}); done.push(`${rs(amount)} to ${g.name}`);
+  });
+  return done.length ? 'Auto Save: ' + done.join(', ') : '';
+}
+function undoAuto(t) {
+  (t.auto || []).forEach(a => {
+    const g = goal(a.goal); if (!g) return;
+    g.saved = Math.max(g.saved - a.amount, 0); g.done = g.saved >= g.target;
+  });
+}
+function setAuto(id) {
+  const g = goal(id), input = prompt('Save what % of every new income in this goal? (0 turns it off)', g.auto || 10);
+  if (input === null) return;
+  const v = Number(input), others = mine().goals.reduce((s, x) => s + (x.id === id ? 0 : x.auto || 0), 0);
+  if (!(v >= 0 && v + others <= 100)) return toast(`Enter a number from 0 to ${100 - others}.`, true);
+  g.auto = v; save(); renderAll(); toast(v ? `Auto Save on: ${v}% of each new income.` : 'Auto Save off.');
+}
+
 /* ---------- savings goals ---------- */
 function renderGoals() {
   $('goalList').innerHTML = mine().goals.map(g => {
@@ -267,6 +299,7 @@ function renderGoals() {
       Saved ${rs(g.saved)} of ${rs(g.target)} – remaining ${rs(Math.max(g.target - g.saved, 0))} <b class="pct">${Math.round(p)}%</b>
       <div class="bar"><div style="width:${p}%"></div></div>
       <button class="btn small" onclick="addMoney('${g.id}')">Add money</button>
+      <button class="btn small light" onclick="setAuto('${g.id}')">Auto Save: ${g.auto ? g.auto + '%' : 'off'}</button>
       <button class="btn small light" onclick="editGoal('${g.id}')">Edit</button>
       <button class="btn small light" onclick="toggleGoal('${g.id}')">${g.done ? 'Reopen' : 'Mark completed'}</button>
       <button class="btn small red" onclick="deleteGoal('${g.id}')">Delete</button></div>`;
